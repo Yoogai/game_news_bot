@@ -1,0 +1,16 @@
+services:
+  bot:
+    image: game-news-bot:latest
+    build:
+      context: .
+    container_name: game_news_bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

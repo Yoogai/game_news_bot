@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "game-news-bot"
+version = "0.1.0"
+description = "Telegram bot for game news with subscriptions and background polling"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "aiogram==3.26.0",
+  "python-dotenv==1.2.2",
+  "requests==2.32.5",
+  "beautifulsoup4==4.14.3",
+]
+
+[project.scripts]
+game-news-bot = "game_news_bot.main:run"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
