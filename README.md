@@ -1,65 +1,38 @@
 # Game News Bot
 
-Production-ready основа для Telegram-бота игровых новостей на `aiogram 3.26.0`.
+Telegram-бот игровых новостей на `aiogram 3`, рассчитанный на запуск в отдельном Docker-стеке и деплой на VPS через GitHub Actions.
 
-Бот собирает новости из нескольких источников, сохраняет их в SQLite, показывает свежую ленту, поддерживает подписки и рассылает новые записи в фоне. Проект подготовлен под публикацию в GitHub и деплой на VPS в отдельном Docker-контейнере.
+## Что делает бот
 
-## Features
+- собирает игровые новости из нескольких источников;
+- сохраняет их в SQLite;
+- показывает свежую ленту по кнопкам и командам;
+- поддерживает подписки по источникам и режимам;
+- рассылает новые материалы в фоне.
 
-- несколько игровых источников;
-- режимы подписки `all`, `novelties`, `releases`;
-- фоновый polling и авторассылка;
-- SQLite как простое и удобное persistent-хранилище;
-- кнопочный UX для массового пользователя;
-- модульная структура проекта;
-- Docker + Docker Compose для локального и production-запуска;
-- GitHub Actions для базового CI.
-
-## Tech Stack
+## Стек
 
 - Python 3.11
-- aiogram 3.26.0
-- requests
-- BeautifulSoup4
+- aiogram 3
+- BeautifulSoup4 / requests
 - SQLite
 - Docker / Docker Compose
+- GitHub Actions
 
-## Project Structure
-
-```text
-.
-├── .github/workflows/ci.yml
-├── compose.yml
-├── compose.prod.yml
-├── Dockerfile
-├── pyproject.toml
-├── README.md
-├── src/game_news_bot/
-│   ├── config.py
-│   ├── logging_setup.py
-│   ├── main.py
-│   ├── content/
-│   ├── domain/
-│   ├── services/
-│   ├── storage/
-│   └── telegram/
-└── tests/
-```
-
-## Supported Sources
+## Поддерживаемые источники
 
 - `iXBT.games` (`ixbt`)
 - `StopGame` (`stopgame`)
 - `Игромания` (`igromania`)
 - `GoHa.Ru` (`goha`)
 
-## Subscription Modes
+## Режимы подписки
 
 - `all` — всё
 - `novelties` — только новинки
 - `releases` — релизы и даты
 
-## Bot Commands
+## Основные команды
 
 - `/start`
 - `/help`
@@ -69,70 +42,45 @@ Production-ready основа для Telegram-бота игровых новос
 - `/unsubscribe <source>`
 - `/my`
 
-## Main UI Buttons
-
-- `📰 Лента`
-- `🔥 Релизы`
-- `🎮 Источники`
-- `⭐ Мои подписки`
-- `🔔 Подписаться`
-- `🔕 Отписаться`
-- `❓ Помощь`
-
-## Environment Variables
+## Переменные окружения
 
 | Variable | Required | Default | Description |
 |---|---:|---|---|
 | `BOT_TOKEN` | yes | — | Telegram bot token |
-| `BOT_NAME` | no | `Игровой вестник` | display name |
-| `CHECK_INTERVAL_SECONDS` | no | `300` | background polling interval |
-| `LATEST_FETCH_LIMIT` | no | `8` | fetch limit per source check |
-| `DATABASE_PATH` | no | `/app/data/bot_v2.db` | SQLite file path |
-| `LOG_LEVEL` | no | `INFO` | logging level |
+| `BOT_NAME` | no | `Игровой вестник` | отображаемое имя |
+| `CHECK_INTERVAL_SECONDS` | no | `300` | интервал фонового опроса |
+| `LATEST_FETCH_LIMIT` | no | `8` | лимит новостей за один проход |
+| `DATABASE_PATH` | no | `/app/data/bot_v2.db` | путь к SQLite |
+| `LOG_LEVEL` | no | `INFO` | уровень логирования |
 
-Create local env file:
+Создай локальный env-файл:
 
 ```bash
 cp .env.example .env
 ```
 
-## Local Development
-
-### Run without Docker
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-python -m game_news_bot.main
-```
-
-### Run with Docker Compose
+## Локальный запуск через Docker
 
 ```bash
 cp .env.example .env
 mkdir -p data
-docker compose up --build -d
+docker compose up -d --build
 ```
 
-Useful commands:
+Полезные команды:
 
 ```bash
-docker compose logs -f bot
 docker compose ps
+docker compose logs -f bot
 docker compose down
 ```
 
-## Production Deployment on VPS
+## Продовый запуск на VPS
 
-### Recommended Layout
-
-This repository assumes that the bot lives in its own directory and has its own compose stack on the server.
-
-Example:
+Рекомендуемая схема — отдельная папка и отдельный compose-стек, например:
 
 ```text
-/opt/bots/game-news-bot/
+/opt/game_news_bot/
   ├── .env
   ├── compose.yml
   ├── compose.prod.yml
@@ -140,44 +88,95 @@ Example:
   └── repo files...
 ```
 
-### First Deploy
+Первое развертывание:
 
 ```bash
-git clone <your-repository-url> game-news-bot
-cd game-news-bot
+sudo mkdir -p /opt/game_news_bot
+sudo chown -R "$USER":"$USER" /opt/game_news_bot
+cd /opt/game_news_bot
+git clone https://github.com/Yoogai/game_news_bot.git .
 cp .env.example .env
+mkdir -p data
+sudo chown -R 1000:1000 data
+docker compose -f compose.yml -f compose.prod.yml up -d --build
+```
+
+Проверка:
+
+```bash
+docker compose -f compose.yml -f compose.prod.yml ps
+docker compose -f compose.yml -f compose.prod.yml logs -f
+```
+
+## Автодеплой через GitHub Actions
+
+### Что делает workflow
+
+Файл `.github/workflows/ci.yml`:
+
+1. запускает тесты;
+2. проверяет сборку Docker-образа;
+3. после push в `main` подключается к VPS по SSH;
+4. выполняет `git fetch`, `git reset --hard origin/main` и `docker compose ... up -d --build`.
+
+### Что нужно подготовить на сервере один раз
+
+1. Репозиторий уже должен быть клонирован в папку деплоя, например `/opt/game_news_bot`.
+2. В этой папке должен лежать рабочий `.env`.
+3. Папка `data/` должна существовать и быть доступна пользователю контейнера.
+4. Пользователь деплоя должен уметь запускать `docker compose` **без интерактивного sudo-пароля**.
+
+### Какие secrets создать в GitHub
+
+Создай environment `production` и добавь туда secrets:
+
+- `DEPLOY_HOST` — IP или домен VPS
+- `DEPLOY_PORT` — SSH-порт, обычно `22`
+- `DEPLOY_USER` — пользователь на VPS, например `nobu`
+- `DEPLOY_PATH` — путь к проекту на сервере, например `/opt/game_news_bot`
+- `DEPLOY_SSH_KEY` — приватный SSH-ключ, которым GitHub Actions будет входить на сервер
+- `DEPLOY_KNOWN_HOSTS` — содержимое `known_hosts` для VPS
+
+### Как подготовить SSH-ключ для деплоя
+
+Локально создай отдельную пару ключей:
+
+```bash
+ssh-keygen -t ed25519 -C "game-news-bot-deploy" -f ~/.ssh/game_news_bot_actions
+```
+
+Дальше:
+
+- содержимое `~/.ssh/game_news_bot_actions.pub` добавь на VPS в `~/.ssh/authorized_keys` пользователя деплоя;
+- содержимое приватного ключа `~/.ssh/game_news_bot_actions` сохрани в GitHub secret `DEPLOY_SSH_KEY`;
+- `known_hosts` для сервера можно получить через:
+
+```bash
+ssh-keyscan -H <your-server-host>
+```
+
+и сохранить результат в secret `DEPLOY_KNOWN_HOSTS`.
+
+### Как работает обновление
+
+После push в `main` workflow сам выполнит на сервере:
+
+```bash
+git fetch --all --prune
+git reset --hard origin/main
 mkdir -p data
 docker compose -f compose.yml -f compose.prod.yml up -d --build
 ```
 
-### Update After New Push
+## Проверка после деплоя
 
-```bash
-git pull
-docker compose -f compose.yml -f compose.prod.yml up -d --build
-```
+- бот отвечает на `/start`;
+- открываются `Источники`, `Мои подписки`, `Лента`;
+- создаётся `data/bot_v2.db`;
+- в логах нет traceback;
+- `docker compose ps` показывает контейнер в статусе `Up`.
 
-### Check Runtime Status
-
-```bash
-docker compose ps
-docker compose logs -f bot
-```
-
-## CI
-
-GitHub Actions workflow does two things:
-
-1. installs the package and runs `pytest`;
-2. checks that the Docker image builds successfully.
-
-Workflow file:
-
-```text
-.github/workflows/ci.yml
-```
-
-## Testing
+## Тесты
 
 ```bash
 pip install -e .
@@ -185,24 +184,8 @@ pip install pytest
 pytest -q
 ```
 
-## Notes for Production
+## Продовые замечания
 
-- current deployment model uses long polling;
-- run only one polling process per bot token;
-- for a single small bot on VPS this is fine;
-- if you later need horizontal scaling, move to webhook mode.
-
-## Release Checklist
-
-- [ ] fill `.env` with real token;
-- [ ] verify bot commands on a live token;
-- [ ] test subscriptions and unsubscriptions;
-- [ ] verify background delivery from all sources;
-- [ ] inspect logs for at least one full polling cycle;
-- [ ] push repository to GitHub;
-- [ ] deploy on VPS;
-- [ ] keep `data/` on a persistent volume.
-
-## License
-
-Add a license before publishing the repository publicly.
+- текущая модель использует long polling;
+- для одного бота в отдельном контейнере это нормально;
+- для горизонтального масштабирования позже лучше перейти на webhook.

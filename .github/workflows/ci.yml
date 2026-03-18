@@ -1,12 +1,21 @@
-name: CI
+name: CI and Deploy
 
 on:
   push:
-    branches: ["main", "master"]
+    branches: ["main"]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: game-news-bot-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   test:
+    name: Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,6 +36,7 @@ jobs:
         run: pytest -q
 
   docker-build:
+    name: Docker build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -41,3 +51,41 @@ jobs:
           context: .
           push: false
           tags: game-news-bot:ci
+
+  deploy:
+    name: Deploy to VPS
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [test, docker-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Prepare SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Run remote deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -Eeuo pipefail
+          PORT="${DEPLOY_PORT:-22}"
+
+          ssh -i ~/.ssh/deploy_key -p "$PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "set -Eeuo pipefail; \
+             cd '$DEPLOY_PATH'; \
+             git fetch --all --prune; \
+             git reset --hard origin/main; \
+             mkdir -p data; \
+             docker compose -f compose.yml -f compose.prod.yml up -d --build; \
+             docker compose -f compose.yml -f compose.prod.yml ps"
